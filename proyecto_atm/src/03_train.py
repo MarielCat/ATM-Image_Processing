@@ -1,0 +1,106 @@
+import os
+import sys
+import importlib
+
+sys.path.append(os.path.dirname(__file__))
+
+import torch
+from torch.utils.data import DataLoader
+from tqdm import tqdm
+
+from model_vxm import VxmDense3D, mse_loss, dice_loss, grad_loss
+
+dataset_mod = importlib.import_module("02_dataset")
+AirwayRegistrationDataset = dataset_mod.AirwayRegistrationDataset
+
+BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../"))
+IMG_DIR = os.path.join(BASE_DIR, "proyecto_atm/data_processed/images")
+LBL_DIR = os.path.join(BASE_DIR, "proyecto_atm/data_processed/labels")
+MODEL_DIR = os.path.join(BASE_DIR, "proyecto_atm/models")
+
+INSHAPE = (64, 64, 64)
+EPOCHS = 30
+BATCH_SIZE = 1
+LR = 3e-4
+
+WEIGHT_SIM = 1.0
+WEIGHT_GRAD = 0.05
+WEIGHT_DICE = 0.5
+
+
+def compute_dice_score(y_true, y_pred):
+    y_pred_bin = (y_pred > 0.5).float()
+    intersection = torch.sum(y_true * y_pred_bin)
+    return (2.0 * intersection + 1e-5) / (torch.sum(y_true) + torch.sum(y_pred_bin) + 1e-5)
+
+
+def main():
+    os.makedirs(MODEL_DIR, exist_ok=True)
+    device = torch.device("cpu")
+    torch.set_num_threads(max(1, os.cpu_count() // 2))
+    print(f"Entrenando VoxelMorph localmente en CPU ({torch.get_num_threads()} hilos)...")
+
+    train_ds = AirwayRegistrationDataset(IMG_DIR, LBL_DIR, split="train", val_count=5, target_shape=INSHAPE)
+    val_ds = AirwayRegistrationDataset(IMG_DIR, LBL_DIR, split="val", val_count=5, target_shape=INSHAPE)
+
+    train_loader = DataLoader(train_ds, batch_size=BATCH_SIZE, shuffle=True, num_workers=0)
+    val_loader = DataLoader(val_ds, batch_size=1, shuffle=False, num_workers=0)
+
+    model = VxmDense3D(inshape=INSHAPE, int_steps=3).to(device)
+    optimizer = torch.optim.Adam(model.parameters(), lr=LR)
+
+    best_val_dice = 0.0
+
+    for epoch in range(1, EPOCHS + 1):
+        model.train()
+        train_loss = 0.0
+
+        pbar = tqdm(train_loader, desc=f"Época {epoch}/{EPOCHS}", leave=False)
+        for mov_img, mov_lbl, fix_img, fix_lbl in pbar:
+            optimizer.zero_grad()
+
+            moved_img, flow = model(mov_img, fix_img)
+            moved_lbl = model.transformer(mov_lbl, flow, mode="bilinear")
+
+            l_sim = mse_loss(fix_img, moved_img)
+            l_grad = grad_loss(flow)
+            l_dice = dice_loss(fix_lbl, moved_lbl)
+
+            loss = (WEIGHT_SIM * l_sim) + (WEIGHT_GRAD * l_grad) + (WEIGHT_DICE * l_dice)
+            loss.backward()
+            optimizer.step()
+
+            train_loss += loss.item()
+            pbar.set_postfix({"loss": f"{loss.item():.4f}"})
+
+        train_loss /= len(train_loader)
+
+        model.eval()
+        val_dice_before = 0.0
+        val_dice_after = 0.0
+
+        with torch.no_grad():
+            for mov_img, mov_lbl, fix_img, fix_lbl in val_loader:
+                moved_img, flow = model(mov_img, fix_img)
+                moved_lbl = model.transformer(mov_lbl, flow, mode="bilinear")
+
+                val_dice_before += compute_dice_score(fix_lbl, mov_lbl).item()
+                val_dice_after += compute_dice_score(fix_lbl, moved_lbl).item()
+
+        val_dice_before /= len(val_loader)
+        val_dice_after /= len(val_loader)
+
+        print(
+            f"Época {epoch:02d}/{EPOCHS:02d} | Loss: {train_loss:.4f} | "
+            f"Dice Vías Aéreas (Antes -> Después): {val_dice_before:.4f} -> {val_dice_after:.4f}"
+        )
+
+        if val_dice_after > best_val_dice:
+            best_val_dice = val_dice_after
+            torch.save(model.state_dict(), os.path.join(MODEL_DIR, "vxm_airways_best.pth"))
+
+    print(f"Entrenamiento finalizado. Mejor Dice de validación: {best_val_dice:.4f}")
+
+
+if __name__ == "__main__":
+    main()

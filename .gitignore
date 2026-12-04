@@ -1,0 +1,29 @@
+# Datasets crudos y procesados (pesados)
+TrainBatch1/
+TrainBatch1.rar
+*.rar
+*.zip
+*.tar.gz
+proyecto_atm/data_processed/
+**/data_processed/
+
+# Archivos médicos NIfTI sueltos (manteniendo solo código, modelos y figuras PNG)
+*.nii
+*.nii.gz
+
+# Entornos virtuales y caché de Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+env/
+.venv/
+
+# Archivos temporales de sistema / IDE
+.DS_Store
+.vscode/
+.idea/
+*.swp
+*.swo
