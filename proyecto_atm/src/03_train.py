@@ -38,7 +38,7 @@ def main():
     os.makedirs(MODEL_DIR, exist_ok=True)
     device = torch.device("cpu")
     torch.set_num_threads(max(1, os.cpu_count() // 2))
-    print(f"Entrenando VoxelMorph localmente en CPU ({torch.get_num_threads()} hilos)...")
+    print(f"Training VoxelMorph locally on CPU ({torch.get_num_threads()} threads)...")
 
     train_ds = AirwayRegistrationDataset(IMG_DIR, LBL_DIR, split="train", val_count=5, target_shape=INSHAPE)
     val_ds = AirwayRegistrationDataset(IMG_DIR, LBL_DIR, split="val", val_count=5, target_shape=INSHAPE)
@@ -55,7 +55,7 @@ def main():
         model.train()
         train_loss = 0.0
 
-        pbar = tqdm(train_loader, desc=f"Época {epoch}/{EPOCHS}", leave=False)
+        pbar = tqdm(train_loader, desc=f"Epoch {epoch}/{EPOCHS}", leave=False)
         for mov_img, mov_lbl, fix_img, fix_lbl in pbar:
             optimizer.zero_grad()
 
@@ -91,15 +91,15 @@ def main():
         val_dice_after /= len(val_loader)
 
         print(
-            f"Época {epoch:02d}/{EPOCHS:02d} | Loss: {train_loss:.4f} | "
-            f"Dice Vías Aéreas (Antes -> Después): {val_dice_before:.4f} -> {val_dice_after:.4f}"
+            f"Epoch {epoch:02d}/{EPOCHS:02d} | Loss: {train_loss:.4f} | "
+            f"Airway Dice (Before -> After): {val_dice_before:.4f} -> {val_dice_after:.4f}"
         )
 
         if val_dice_after > best_val_dice:
             best_val_dice = val_dice_after
             torch.save(model.state_dict(), os.path.join(MODEL_DIR, "vxm_airways_best.pth"))
 
-    print(f"Entrenamiento finalizado. Mejor Dice de validación: {best_val_dice:.4f}")
+    print(f"Training completed. Best validation Dice: {best_val_dice:.4f}")
 
 
 if __name__ == "__main__":

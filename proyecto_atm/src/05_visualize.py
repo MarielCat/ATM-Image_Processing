@@ -12,19 +12,19 @@ RESULTS_DIR = os.path.join(BASE_DIR, "proyecto_atm/results")
 def generate_visual_comparisons(patient_a="ATM_046", patient_b="ATM_047", slice_idx=64):
     os.makedirs(RESULTS_DIR, exist_ok=True)
 
-    # 1. Cargar volúmenes CT (Móvil A, Fijo B, Transformado A->B)
+    # 1. Load CT volumes (Moving A, Fixed B, Warped A->B)
     a_ct_path = os.path.join(IMG_DIR, f"{patient_a}.nii.gz")
     b_ct_path = os.path.join(IMG_DIR, f"{patient_b}.nii.gz")
     w_ct_path = os.path.join(RESULTS_DIR, f"{patient_a}_to_{patient_b}_ct.nii.gz")
 
-    # 2. Cargar máscaras bronquiales
+    # 2. Load bronchial airway masks
     a_mk_path = os.path.join(LBL_DIR, f"{patient_a}.nii.gz")
     b_mk_path = os.path.join(LBL_DIR, f"{patient_b}.nii.gz")
     w_mk_path = os.path.join(RESULTS_DIR, f"{patient_a}_to_{patient_b}_mask.nii.gz")
 
     for path in [a_ct_path, b_ct_path, w_ct_path, a_mk_path, b_mk_path, w_mk_path]:
         if not os.path.exists(path):
-            raise FileNotFoundError(f"Falta el archivo requerido: {path}. Ejecuta primero 04_inference.py.")
+            raise FileNotFoundError(f"Required file is missing: {path}. Run 04_inference.py first.")
 
     a_ct = sitk.GetArrayFromImage(sitk.ReadImage(a_ct_path))
     b_ct = sitk.GetArrayFromImage(sitk.ReadImage(b_ct_path))
@@ -34,7 +34,7 @@ def generate_visual_comparisons(patient_a="ATM_046", patient_b="ATM_047", slice_
     b_mk = sitk.GetArrayFromImage(sitk.ReadImage(b_mk_path))
     w_mk = sitk.GetArrayFromImage(sitk.ReadImage(w_mk_path))
 
-    # Figura 1: Cortes coronales CT y error residual
+    # Figure 1: Coronal CT slices and residual error
     fig, axes = plt.subplots(1, 4, figsize=(16, 4))
     axes[0].imshow(np.flipud(a_ct[:, slice_idx, :]), cmap="gray")
     axes[0].set_title(f"{patient_a} (Moving)")
@@ -57,7 +57,7 @@ def generate_visual_comparisons(patient_a="ATM_046", patient_b="ATM_047", slice_
     plt.savefig(ct_fig_path, dpi=150)
     plt.close(fig)
 
-    # Figura 2: Proyección MIP 2D del árbol bronquial (Rojo=B, Verde=A, Amarillo=Coincidencia)
+    # Figure 2: 2D MIP projection of the bronchial tree (Red=B, Green=A, Yellow=Overlap)
     mip_b = np.flipud(np.max(b_mk, axis=1))
     mip_a = np.flipud(np.max(a_mk, axis=1))
     mip_w = np.flipud(np.max(w_mk, axis=1))
@@ -80,7 +80,7 @@ def generate_visual_comparisons(patient_a="ATM_046", patient_b="ATM_047", slice_
     plt.savefig(airways_fig_path, dpi=150)
     plt.close(fig)
 
-    print(f"Figuras guardadas exitosamente en:\n  - {ct_fig_path}\n  - {airways_fig_path}")
+    print(f"Figures saved successfully at:\n  - {ct_fig_path}\n  - {airways_fig_path}")
 
 
 if __name__ == "__main__":

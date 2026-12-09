@@ -63,9 +63,9 @@ def register_patient_a_to_b(patient_a="ATM_046", patient_b="ATM_047"):
     d_after = dice(l_b_full, moved_lbl_full).item()
     folding = jacobian_determinant(flow_full.squeeze(0).numpy())
 
-    print(f"=== Resultado: {patient_a} transformado hacia {patient_b} ===")
-    print(f"Dice Vías Aéreas (Antes -> Después): {d_before:.4f} -> {d_after:.4f}")
-    print(f"Vóxeles con plegamiento (Jacobiano <= 0): {folding:.2f}%")
+    print(f"=== Result: {patient_a} transformed to {patient_b} ===")
+    print(f"Airway Dice (Before -> After): {d_before:.4f} -> {d_after:.4f}")
+    print(f"Voxels with folding (Jacobian <= 0): {folding:.2f}%")
 
     out_img_arr = moved_a_full.squeeze().numpy()
     out_lbl_arr = (moved_lbl_full.squeeze().numpy() > 0.5).astype(np.uint8)
@@ -78,7 +78,7 @@ def register_patient_a_to_b(patient_a="ATM_046", patient_b="ATM_047"):
     out_lbl_sitk.CopyInformation(sitk_b)
     sitk.WriteImage(out_lbl_sitk, os.path.join(RESULTS_DIR, f"{patient_a}_to_{patient_b}_mask.nii.gz"))
 
-    print(f"Archivos guardados en: {RESULTS_DIR}")
+    print(f"Files saved in: {RESULTS_DIR}")
 
 
 if __name__ == "__main__":

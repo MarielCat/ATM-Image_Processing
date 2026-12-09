@@ -1,6 +1,6 @@
-# 3D Inter-Subject Airway Tree & Thoracic CT Registration using VoxelMorph
+# Airway Tree Modeling Registration
 
-This is a complete 3D medical image registration pipeline in PyTorch designed to morph a moving patient's thoracic CT scan and bronchial airway segmentation (Patient $A$) into the anatomical space of a fixed target patient (Patient $B$). The dataset used comes from the **Airway Tree Modeling (ATM'22)** challenge (`TrainBatch1`).
+This is a 3D medical image registration pipeline in PyTorch designed to morph a moving patient's thoracic CT scan and bronchial airway segmentation (Patient $A$) into the anatomical space of a fixed target patient (Patient $B$). The dataset used comes from the **Airway Tree Modeling (ATM'22)** challenge (`TrainBatch1`).
 
 Because inter-subject pulmonary registration involves large global differences (ribcage size, inspiration depth) alongside fine tubular branching structures, the pipeline combines **classical affine pre-alignment** with a **diffeomorphic 3D U-Net (VoxelMorph)** trained under semi-supervised guidance (intensity similarity + deformation smoothness + airway Dice overlap).
 
@@ -9,7 +9,7 @@ Because inter-subject pulmonary registration involves large global differences (
 ## 1. Project Structure
 
 ```text
-Project 2/
+ATM-Image_Processing/
 ├── TrainBatch1/                     # Raw dataset (nnU-Net format, ignored in Git)
 │   ├── imagesTr/                    # Raw thoracic CT scans (ATM_XXX_0000.nii.gz)
 │   └── labelsTr/                    # Raw binary airway masks (ATM_XXX_0000.nii.gz)
@@ -110,22 +110,9 @@ Generates the coronal CT slice comparison (`comparacion_ct.png`) and the 2D Maxi
 ```bash
 python3 proyecto_atm/src/05_visualize.py
 ```
-
 ---
 
-## 4. Technical Pipeline Overview
-
-1. **Corrupted Header Recovery (`load_nifti_smart`):** Several raw mask files in `labelsTr/` contained leading null-byte (`0x00`) padding before the GZIP magic bytes (`0x1f 0x8b 0x08`). A custom binary parser locates the true GZIP stream offset and reconstructs valid NIfTI volumes while preserving spatial metadata.
-2. **Isotropic Resampling & Center Padding/Cropping:** CT scans and masks are resampled to `2.0 x 2.0 x 2.0 mm` spacing (trilinear for CT, nearest-neighbor for masks) and standardized to `128 x 128 x 128`.
-3. **Global Affine Registration:** Aligns all patients to `ATM_001` using a 3D Affine transformation (`SimpleITK.ImageRegistrationMethod` optimizing Mattes Mutual Information).
-4. **Diffeomorphic 3D VoxelMorph (`model_vxm.py`):** Predicts a 3D velocity field via a lightweight U-Net and applies 3 steps of *Scaling and Squaring* (`VecInt3D`) to guarantee a smooth, invertible displacement field $\phi$.
-5. **Composite Loss Function:**
-   $$\mathcal{L}_{total} = \mathcal{L}_{MSE}(I_B, I_A \circ \phi) + \lambda \mathcal{L}_{grad}(\phi) + \gamma \mathcal{L}_{Dice}(S_B, S_A \circ \phi)$$
-   with weights $\lambda = 0.05$ and $\gamma = 0.5$.
-
----
-
-## 5. Results & Interpretation
+## 4. Results & Interpretation
 
 ### Quantitative Progression
 * **Validation Airway Dice Score:** Improved from **`0.1168`** (after affine registration alone) to **`0.2389`** (after VoxelMorph deformable registration) across unseen validation pairs—more than **doubling** anatomical overlap.
@@ -143,5 +130,3 @@ python3 proyecto_atm/src/05_visualize.py
 
 * **Inter-Subject Topological Differences (Distal Branches):** Subsegmental and terminal bronchioles vary naturally in branching topology across individuals (e.g., bifurcations vs. trifurcations). Peripheral branches remain partially unmatched because no smooth one-to-one diffeomorphism can map non-existent branches without tearing tissue.
 * **Resolution Bottleneck (`64³` Training Grid):** Downsampling to `64 x 64 x 64` to fit CPU/RAM constraints smooths out fine 1–2 voxel distal airways, restricting the displacement field to coarse regional deformations.
-* **Contrast Sensitivity in MSE Loss:** The residual error map (`|B - Warped|`) exhibits high intensity differences in the mediastinum and diaphragm because Patient $B$ contains bright intravenous contrast in the heart and aorta whereas Patient $A$ is a non-contrast scan. Mean Squared Error (`MSE`) penalizes raw pixel intensity differences rather than local structural correlation (such as `LNCC`).
-* **Boundary Zero-Padding Artifacts:** Mild wave-like artifacts appear near the upper shoulder corners of the warped CT when displacement vectors sample outside the `128³` field of view using zero-padding (`padding_mode="zeros"`).

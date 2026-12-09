@@ -21,7 +21,6 @@ MAX_PATIENTS = 50
 
 
 def load_nifti_smart(path, is_label=False):
-    # Usar Int16 en lugar de Float32 reduce el consumo de RAM exactamente a la mitad
     pixel_type = sitk.sitkUInt8 if is_label else sitk.sitkInt16
     try:
         return sitk.ReadImage(path, pixel_type)
@@ -31,7 +30,7 @@ def load_nifti_smart(path, is_label=False):
 
         gz_offset = raw_data.find(b"\x1f\x8b\x08")
         if gz_offset == -1:
-            raise ValueError("No se encontró cabecera GZIP (1f 8b 08).")
+            raise ValueError("File not found")
 
         with tempfile.NamedTemporaryFile(suffix=".nii.gz", delete=True) as tmp:
             tmp.write(raw_data[gz_offset:])
@@ -112,7 +111,6 @@ def denormalize_hu_for_reg(sitk_img):
 
 
 def affine_register(fixed_img, moving_img_int16, moving_lbl):
-    # Convertir a Float32 solo cuando el volumen ya está reducido a 128x128x128
     moving_img = sitk.Cast(moving_img_int16, sitk.sitkFloat32)
 
     initial_transform = sitk.CenteredTransformInitializer(
@@ -158,11 +156,11 @@ def process_single_worker(img_path, ref_out_img_path=None):
 
     mov_img = load_nifti_smart(img_path, is_label=False)
     mov_img_res = resample_and_pad(mov_img, is_label=False)
-    del mov_img  # Liberar CT crudo antes de abrir la máscara
+    del mov_img  
 
     mov_lbl = load_nifti_smart(lbl_path, is_label=True)
     mov_lbl_res = resample_and_pad(mov_lbl, is_label=True)
-    del mov_lbl  # Liberar máscara cruda
+    del mov_lbl 
 
     if ref_out_img_path is None:
         norm_img = normalize_hu(mov_img_res)
@@ -185,7 +183,7 @@ def main():
 
     img_paths = sorted(glob.glob(os.path.join(RAW_IMG_DIR, "*_0000.nii.gz")))[:MAX_PATIENTS]
     if not img_paths:
-        raise FileNotFoundError(f"No se encontraron imágenes en {RAW_IMG_DIR}")
+        raise FileNotFoundError(f"No images found in {RAW_IMG_DIR}")
 
     ref_img_path = img_paths[0]
     ref_id = os.path.basename(ref_img_path).replace("_0000.nii.gz", "")
@@ -194,7 +192,6 @@ def main():
     if not os.path.exists(ref_out_img):
         subprocess.run([sys.executable, __file__, "--worker", ref_img_path], check=True)
 
-    # Filtrar únicamente los pacientes que aún no existen en data_processed/
     pending_paths = []
     for p in img_paths[1:]:
         pid = os.path.basename(p).replace("_0000.nii.gz", "")
@@ -204,15 +201,15 @@ def main():
         ):
             pending_paths.append(p)
 
-    print(f"Ya procesados: {len(img_paths) - len(pending_paths)} | Pendientes por procesar: {len(pending_paths)}")
+    print(f"Already processed: {len(img_paths) - len(pending_paths)} | Pending to process: {len(pending_paths)}")
 
-    for img_path in tqdm(pending_paths, desc="Completando faltantes"):
+    for img_path in tqdm(pending_paths, desc="Completing remaining scans"):
         patient_id = os.path.basename(img_path).replace("_0000.nii.gz", "")
         res = subprocess.run(
             [sys.executable, __file__, "--worker", img_path, ref_out_img]
         )
         if res.returncode != 0:
-            print(f"\n[AVISO] {patient_id} sigue excediendo la RAM disponible (código {res.returncode}), saltando...")
+            print(f"\n[WARNING] {patient_id} still exceeds available RAM (exit code {res.returncode}), skipping...")
 
 
 if __name__ == "__main__":

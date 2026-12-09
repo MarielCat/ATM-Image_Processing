@@ -4,7 +4,7 @@ import torch.nn.functional as F
 
 
 class SpatialTransformer3D(nn.Module):
-    """Deforma un volumen 3D (imagen o máscara) usando un campo de desplazamiento phi."""
+    """Warps a 3D volume (image or mask) using a displacement field phi."""
     def __init__(self, size):
         super().__init__()
         vectors = [torch.arange(0, s) for s in size]
@@ -16,17 +16,17 @@ class SpatialTransformer3D(nn.Module):
         new_locs = self.grid + flow
         shape = flow.shape[2:]
 
-        # Normalizar coordenadas al rango [-1, 1] que exige grid_sample de PyTorch
+        # Normalize coordinates to the [-1, 1] range required by PyTorch's grid_sample
         for i in range(len(shape)):
             new_locs[:, i, ...] = 2 * (new_locs[:, i, ...] / (shape[i] - 1) - 0.5)
 
-        # Reordenar ejes de (B, 3, D, H, W) a (B, D, H, W, 3) y (X, Y, Z)
+        # Reorder axes from (B, 3, D, H, W) to (B, D, H, W, 3) and (X, Y, Z)
         new_locs = new_locs.permute(0, 2, 3, 4, 1)[..., [2, 1, 0]]
         return F.grid_sample(src, new_locs, align_corners=True, mode=mode)
 
 
 class VecInt3D(nn.Module):
-    """Integración temporal (Scaling & Squaring) para garantizar campo diffeomórfico."""
+    """Temporal integration (Scaling & Squaring) to ensure a diffeomorphic field."""
     def __init__(self, inshape, nsteps=3):
         super().__init__()
         self.nsteps = nsteps
@@ -51,7 +51,7 @@ class ConvBlock3D(nn.Module):
 
 
 class VxmDense3D(nn.Module):
-    """Arquitectura VoxelMorph 3D ligera en PyTorch puro."""
+    """Lightweight 3D VoxelMorph architecture in pure PyTorch."""
     def __init__(self, inshape=(64, 64, 64), int_steps=3):
         super().__init__()
         # Encoder
@@ -60,14 +60,14 @@ class VxmDense3D(nn.Module):
         self.enc3 = ConvBlock3D(16, 16, stride=2)
         self.enc4 = ConvBlock3D(16, 16, stride=2)
 
-        # Decoder con skip connections
+        # Decoder with skip connections
         self.dec3 = ConvBlock3D(16 + 16, 16)
         self.dec2 = ConvBlock3D(16 + 16, 16)
         self.dec1 = ConvBlock3D(16 + 8, 8)
 
-        # Capa de predicción del campo de velocidad/desplazamiento (3 canales: dz, dy, dx)
+        # Velocity/displacement field prediction layer (3 channels: dz, dy, dx)
         self.flow = nn.Conv3d(8, 3, kernel_size=3, padding=1)
-        # Inicializar pesos cercanos a cero para empezar desde la transformación identidad
+        # Initialize weights close to zero to start from the identity transformation
         nn.init.normal_(self.flow.weight, mean=0.0, std=1e-5)
         nn.init.zeros_(self.flow.bias)
 
@@ -99,7 +99,7 @@ class VxmDense3D(nn.Module):
         return moved, flow
 
 
-# Funciones de pérdida de VoxelMorph en PyTorch puro
+# VoxelMorph loss functions in pure PyTorch
 def mse_loss(y_true, y_pred):
     return torch.mean((y_true - y_pred) ** 2)
 

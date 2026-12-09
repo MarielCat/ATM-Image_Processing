@@ -12,14 +12,14 @@ class AirwayRegistrationDataset(Dataset):
     def __init__(self, img_dir, lbl_dir, split="train", val_count=5, target_shape=(64, 64, 64), seed=42):
         all_imgs = sorted(glob.glob(os.path.join(img_dir, "*.nii.gz")))
         if len(all_imgs) <= val_count:
-            raise ValueError(f"Se necesitan más de {val_count} pacientes para dividir train/val.")
+            raise ValueError(f"More than {val_count} patients are required to split train/val.")
 
         if split == "train":
             self.img_paths = all_imgs[:-val_count]
         elif split == "val":
             self.img_paths = all_imgs[-val_count:]
         else:
-            raise ValueError("split debe ser 'train' o 'val'")
+            raise ValueError("split must be 'train' or 'val'")
 
         self.lbl_dir = lbl_dir
         self.split = split
@@ -42,7 +42,7 @@ class AirwayRegistrationDataset(Dataset):
         img_arr = sitk.GetArrayFromImage(sitk.ReadImage(img_path)).astype(np.float32)
         lbl_arr = sitk.GetArrayFromImage(sitk.ReadImage(lbl_path)).astype(np.float32)
 
-        # Añadir Batch y Canal temporalmente para interpolar: (1, 1, 128, 128, 128)
+        # Temporarily add Batch and Channel dimensions for interpolation: (1, 1, 128, 128, 128)
         img_t = torch.from_numpy(img_arr).unsqueeze(0).unsqueeze(0)
         lbl_t = torch.from_numpy(lbl_arr).unsqueeze(0).unsqueeze(0)
 
@@ -50,7 +50,7 @@ class AirwayRegistrationDataset(Dataset):
             img_t = F.interpolate(img_t, size=self.target_shape, mode="trilinear", align_corners=False)
             lbl_t = F.interpolate(lbl_t, size=self.target_shape, mode="nearest")
 
-        # Devolver (1, 64, 64, 64)
+        # Return (1, 64, 64, 64)
         return img_t.squeeze(0), lbl_t.squeeze(0)
 
     def __getitem__(self, idx):
