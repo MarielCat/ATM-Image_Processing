@@ -40,10 +40,6 @@ ATM-Image_Processing/
 
 ### 1. Clone the Repository & Create a Virtual Environment
 1. Clone this repository and navigate to the project root directory:
-   ```bash
-   git clone <YOUR_REPOSITORY_URL>
-   cd <YOUR_REPOSITORY_FOLDER>
-   ```
 
 2. Create and activate an isolated Python virtual environment:
    ```bash
