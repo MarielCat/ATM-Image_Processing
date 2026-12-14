@@ -92,4 +92,4 @@ def register_patient_a_to_b(patient_a="ATM_046", patient_b="ATM_047"):
 
 
 if __name__ == "__main__":
-    register_patient_a_to_b("ATM_046", "ATM_047")
+    register_patient_a_to_b("ATM_097", "ATM_098")

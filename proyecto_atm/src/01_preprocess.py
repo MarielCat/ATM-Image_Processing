@@ -17,7 +17,7 @@ OUT_LBL_DIR = os.path.join(BASE_DIR, "proyecto_atm/data_processed/labels")
 
 TARGET_SPACING = [2.0, 2.0, 2.0]
 TARGET_SIZE = (128, 128, 128)
-MAX_PATIENTS = 50
+MAX_PATIENTS = 100
 
 
 def to_lps(img):

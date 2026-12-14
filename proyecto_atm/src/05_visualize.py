@@ -84,4 +84,4 @@ def generate_visual_comparisons(patient_a="ATM_046", patient_b="ATM_047", slice_
 
 
 if __name__ == "__main__":
-    generate_visual_comparisons("ATM_046", "ATM_047", slice_idx=64)
+    generate_visual_comparisons("ATM_097", "ATM_098", slice_idx=64)
