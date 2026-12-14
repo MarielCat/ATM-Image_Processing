@@ -20,7 +20,15 @@ TARGET_SIZE = (128, 128, 128)
 MAX_PATIENTS = 50
 
 
+def to_lps(img):
+    return sitk.DICOMOrient(img, "LPS")
+
+
 def load_nifti_smart(path, is_label=False):
+    return to_lps(_read_nifti(path, is_label))
+
+
+def _read_nifti(path, is_label=False):
     pixel_type = sitk.sitkUInt8 if is_label else sitk.sitkInt16
     try:
         return sitk.ReadImage(path, pixel_type)
@@ -113,11 +121,13 @@ def denormalize_hu_for_reg(sitk_img):
 def affine_register(fixed_img, moving_img_int16, moving_lbl):
     moving_img = sitk.Cast(moving_img_int16, sitk.sitkFloat32)
 
+     # Start by matching the center of the patient's body (air = 0) instead of the image center
+    body = lambda im: sitk.Clamp(sitk.Cast(im, sitk.sitkFloat32), sitk.sitkFloat32, -1000.0, 400.0) + 1000.0
     initial_transform = sitk.CenteredTransformInitializer(
-        fixed_img,
-        moving_img,
+        body(fixed_img),
+        body(moving_img),
         sitk.AffineTransform(3),
-        sitk.CenteredTransformInitializerFilter.GEOMETRY,
+        sitk.CenteredTransformInitializerFilter.MOMENTS,
     )
 
     registration = sitk.ImageRegistrationMethod()

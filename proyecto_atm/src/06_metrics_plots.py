@@ -1,5 +1,6 @@
 import os
 import sys
+import json
 import glob
 sys.path.append(os.path.dirname(__file__))
 
@@ -29,27 +30,31 @@ def compute_dice(y_true_np, y_pred_np):
 
 
 def jacobian_folding_pct(flow_np):
-    dz = np.gradient(flow_np[0], axis=0) + 1.0
-    dy = np.gradient(flow_np[1], axis=1) + 1.0
-    dx = np.gradient(flow_np[2], axis=2) + 1.0
-    det = dz * dy * dx
-    return float(np.mean(det <= 0) * 100.0)
+    """% of voxels where the deformation folds (determinant of the Jacobian <= 0).
+    Uses the full 3x3 Jacobian matrix (the previous version only multiplied the diagonal terms)."""
+    grads = [np.gradient(flow_np[i]) for i in range(3)] 
+    J = np.empty(flow_np.shape[1:] + (3, 3), dtype=np.float32)
+    for i in range(3):
+        for j in range(3):
+            J[..., i, j] = grads[i][j] + (1.0 if i == j else 0.0)
+    return float(np.mean(np.linalg.det(J) <= 0) * 100.0)
+
+
+def global_ncc(a, b):
+    """Normalized cross-correlation between two volumes (1 = same intensity pattern)."""
+    a = a - a.mean()
+    b = b - b.mean()
+    return float((a * b).sum() / (np.sqrt((a * a).sum() * (b * b).sum()) + 1e-8))
 
 
 def plot_training_curves(save_path):
-    """Plots the recorded 30-epoch training loss and validation Dice progression."""
-    epochs = np.arange(1, 31)
-    train_loss = [
-        0.5330, 0.5240, 0.5222, 0.5025, 0.4886, 0.4790, 0.4615, 0.4543, 0.4500, 0.4523,
-        0.4530, 0.4485, 0.4460, 0.4424, 0.4380, 0.4341, 0.4271, 0.4169, 0.4165, 0.3995,
-        0.4199, 0.4043, 0.3948, 0.4073, 0.3994, 0.4087, 0.4064, 0.3788, 0.3860, 0.3836
-    ]
-    val_dice_after = [
-        0.1059, 0.1173, 0.1119, 0.1451, 0.1721, 0.1801, 0.1742, 0.1799, 0.1945, 0.1778,
-        0.1778, 0.1914, 0.1644, 0.1918, 0.1992, 0.1912, 0.2060, 0.1955, 0.2083, 0.2185,
-        0.2060, 0.2123, 0.2213, 0.2127, 0.2291, 0.2266, 0.2200, 0.2308, 0.2389, 0.2282
-    ]
-    val_dice_before = [0.1168] * len(epochs)
+    """Plots the training loss and validation Dice saved by 03_train.py (training_history.json)."""
+    with open(os.path.join(RESULTS_DIR, "training_history.json")) as f:
+        history = json.load(f)
+    train_loss = history["train_loss"]
+    val_dice_after = history["val_dice_after"]
+    val_dice_before = history["val_dice_before"]
+    epochs = np.arange(1, len(train_loss) + 1)
 
     fig, axes = plt.subplots(1, 2, figsize=(12, 4.5))
 
@@ -62,7 +67,7 @@ def plot_training_curves(save_path):
     axes[0].legend()
 
     # Subplot 2: Validation Airway Dice Score
-    axes[1].plot(epochs, val_dice_before, linestyle="--", color="gray", linewidth=1.5, label="Baseline (Affine Only: 0.1168)")
+    axes[1].plot(epochs, val_dice_before, linestyle="--", color="gray", linewidth=1.5, label=f"Baseline (Affine Only: {val_dice_before[0]:.4f})")
     axes[1].plot(epochs, val_dice_after, marker="s", markersize=4, color="#1b9e77", linewidth=2, label="VoxelMorph (Deformable)")
 
     best_idx = int(np.argmax(val_dice_after))
@@ -135,6 +140,7 @@ def main():
 
     dice_before_list, dice_after_list = [], []
     mse_before_list, mse_after_list = [], []
+    ncc_before_list, ncc_after_list = [], []
     folding_list = []
     sample_flow_for_grid = None
 
@@ -168,25 +174,31 @@ def main():
         d_aft = compute_dice(lbl_b, moved_lbl)
         mse_bef = float(np.mean((img_b - img_a) ** 2))
         mse_aft = float(np.mean((img_b - moved_img) ** 2))
+        ncc_bef = global_ncc(img_b, img_a)
+        ncc_aft = global_ncc(img_b, moved_img)
         fold = jacobian_folding_pct(flow_full.squeeze(0).numpy())
 
         dice_before_list.append(d_bef)
         dice_after_list.append(d_aft)
         mse_before_list.append(mse_bef)
         mse_after_list.append(mse_aft)
+        ncc_before_list.append(ncc_bef)
+        ncc_after_list.append(ncc_aft)
         folding_list.append(fold)
 
-        print(f"{pid_a} -> {pid_b} | Dice: {d_bef:.4f} -> {d_aft:.4f} | MSE: {mse_bef:.4f} -> {mse_aft:.4f} | Fold: {fold:.2f}%")
+        print(f"{pid_a} -> {pid_b} | Dice: {d_bef:.4f} -> {d_aft:.4f} | MSE: {mse_bef:.4f} -> {mse_aft:.4f} | NCC: {ncc_bef:.4f} -> {ncc_aft:.4f} | Fold: {fold:.2f}%")
 
     print("\n=== Summary Metrics (Mean ± Std) ===")
     print(f"Airway Dice (Affine Only):  {np.mean(dice_before_list):.4f} ± {np.std(dice_before_list):.4f}")
     print(f"Airway Dice (VoxelMorph):   {np.mean(dice_after_list):.4f} ± {np.std(dice_after_list):.4f}")
     print(f"Image MSE (Affine Only):    {np.mean(mse_before_list):.4f} ± {np.std(mse_before_list):.4f}")
     print(f"Image MSE (VoxelMorph):     {np.mean(mse_after_list):.4f} ± {np.std(mse_after_list):.4f}")
+    print(f"Image NCC (Affine Only):    {np.mean(ncc_before_list):.4f} ± {np.std(ncc_before_list):.4f}")
+    print(f"Image NCC (VoxelMorph):     {np.mean(ncc_after_list):.4f} ± {np.std(ncc_after_list):.4f}")
     print(f"Jacobian Folding (<= 0):    {np.mean(folding_list):.2f}% ± {np.std(folding_list):.2f}%")
 
-    # 3. Generate Comparative Boxplots (Dice & MSE)
-    fig, axes = plt.subplots(1, 2, figsize=(10, 4.5))
+    # 3. Generate Comparative Boxplots (Dice, MSE & NCC)
+    fig, axes = plt.subplots(1, 3, figsize=(15, 4.5))
 
     axes[0].boxplot([dice_before_list, dice_after_list], tick_labels=["Affine Only", "VoxelMorph"], patch_artist=True,
                     boxprops=dict(facecolor="#a6cee3"))
@@ -199,6 +211,12 @@ def main():
     axes[1].set_title("Thoracic CT Intensity MSE (Lower is Better)")
     axes[1].set_ylabel("Mean Squared Error")
     axes[1].grid(axis="y", linestyle="--", alpha=0.5)
+
+    axes[2].boxplot([ncc_before_list, ncc_after_list], tick_labels=["Affine Only", "VoxelMorph"], patch_artist=True,
+                    boxprops=dict(facecolor="#b2df8a"))
+    axes[2].set_title("Thoracic CT Intensity NCC (Higher is Better)")
+    axes[2].set_ylabel("Normalized Cross-Correlation")
+    axes[2].grid(axis="y", linestyle="--", alpha=0.5)
 
     plt.tight_layout()
     box_path = os.path.join(RESULTS_DIR, "metrics_boxplot.png")

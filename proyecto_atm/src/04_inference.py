@@ -19,11 +19,18 @@ FULL_SHAPE = (128, 128, 128)
 
 
 def jacobian_determinant(flow_np):
-    dz = np.gradient(flow_np[0], axis=0) + 1.0
-    dy = np.gradient(flow_np[1], axis=1) + 1.0
-    dx = np.gradient(flow_np[2], axis=2) + 1.0
-    det = dz * dy * dx
-    return np.mean(det <= 0) * 100.0
+    grads = [np.gradient(flow_np[i]) for i in range(3)]  
+    J = np.empty(flow_np.shape[1:] + (3, 3), dtype=np.float32)
+    for i in range(3):
+        for j in range(3):
+            J[..., i, j] = grads[i][j] + (1.0 if i == j else 0.0)
+    return np.mean(np.linalg.det(J) <= 0) * 100.0
+
+
+def global_ncc(a, b):
+    a = a - a.mean()
+    b = b - b.mean()
+    return float((a * b).sum() / (np.sqrt((a * a).sum() * (b * b).sum()) + 1e-8))
 
 
 def register_patient_a_to_b(patient_a="ATM_046", patient_b="ATM_047"):
@@ -65,6 +72,9 @@ def register_patient_a_to_b(patient_a="ATM_046", patient_b="ATM_047"):
 
     print(f"=== Result: {patient_a} transformed to {patient_b} ===")
     print(f"Airway Dice (Before -> After): {d_before:.4f} -> {d_after:.4f}")
+    a_np, b_np, w_np = t_a_full.squeeze().numpy(), t_b_full.squeeze().numpy(), moved_a_full.squeeze().numpy()
+    print(f"CT MSE      (Before -> After): {np.mean((b_np - a_np) ** 2):.4f} -> {np.mean((b_np - w_np) ** 2):.4f}")
+    print(f"CT NCC      (Before -> After): {global_ncc(b_np, a_np):.4f} -> {global_ncc(b_np, w_np):.4f}")
     print(f"Voxels with folding (Jacobian <= 0): {folding:.2f}%")
 
     out_img_arr = moved_a_full.squeeze().numpy()

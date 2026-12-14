@@ -32,6 +32,10 @@ class AirwayRegistrationDataset(Dataset):
                 j = rng.choice([k for k in range(len(self.img_paths)) if k != i])
                 self.val_pairs.append((i, j))
 
+        # Load every patient only ONCE and keep it in RAM
+        # Before, every training step re-read and re-resized two NIfTI files from disk
+        self.cache = [self._load_volume(p) for p in self.img_paths]
+
     def __len__(self):
         return len(self.img_paths)
 
@@ -60,7 +64,7 @@ class AirwayRegistrationDataset(Dataset):
         else:
             idx_a, idx_b = self.val_pairs[idx]
 
-        mov_img, mov_lbl = self._load_volume(self.img_paths[idx_a])
-        fix_img, fix_lbl = self._load_volume(self.img_paths[idx_b])
+        mov_img, mov_lbl = self.cache[idx_a]
+        fix_img, fix_lbl = self.cache[idx_b]
 
         return mov_img, mov_lbl, fix_img, fix_lbl

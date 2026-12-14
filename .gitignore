@@ -26,4 +26,8 @@ env/
 .vscode/
 .idea/
 *.swp
-*.swo
+*.swo.venv/
+check_*.png
+proyecto_atm/results_*/
+proyecto_atm/models/vxm_airways_*ep*.pth
+proyecto_atm/data_processed*/
