@@ -97,7 +97,8 @@ def plot_deformation_grid(flow_full_np, slice_idx=64, save_path="deformation_gri
 
     fig, axes = plt.subplots(1, 2, figsize=(11, 5))
 
-    # 1. Warped grid (every 4 voxels)
+    # 1. Warped gridsource .venv/bin/activate
+
     step = 4
     for i in range(0, H, step):
         axes[0].plot(warped_x[i, :], warped_y[i, :], color="#1f77b4", linewidth=0.8)

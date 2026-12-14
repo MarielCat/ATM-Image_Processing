@@ -24,7 +24,7 @@ MODEL_DIR = os.path.join(BASE_DIR, "proyecto_atm/models")
 RESULTS_DIR = os.path.join(BASE_DIR, "proyecto_atm/results")
 
 INSHAPE = (64, 64, 64)
-EPOCHS = 100
+EPOCHS = 200
 BATCH_SIZE = 1
 LR = 3e-4
 
