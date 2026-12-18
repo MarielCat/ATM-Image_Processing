@@ -21,10 +21,12 @@ MAX_PATIENTS = 100
 
 
 def to_lps(img):
+    """Reorients a scan to the LPS anatomical orientation, so all patients share the same axes."""
     return sitk.DICOMOrient(img, "LPS")
 
 
 def load_nifti_smart(path, is_label=False):
+    """Reads a NIfTI file (repairing corrupted GZIP headers if needed) and reorients it to LPS."""
     return to_lps(_read_nifti(path, is_label))
 
 
@@ -33,12 +35,13 @@ def _read_nifti(path, is_label=False):
     try:
         return sitk.ReadImage(path, pixel_type)
     except RuntimeError:
+        # Some ATM'22 masks have extra bytes before the GZIP header: skip them and read again
         with open(path, "rb") as f:
             raw_data = f.read()
 
         gz_offset = raw_data.find(b"\x1f\x8b\x08")
         if gz_offset == -1:
-            raise ValueError("File not found")
+            raise ValueError(f"No GZIP header found in {path}")
 
         with tempfile.NamedTemporaryFile(suffix=".nii.gz", delete=True) as tmp:
             tmp.write(raw_data[gz_offset:])
@@ -121,7 +124,8 @@ def denormalize_hu_for_reg(sitk_img):
 def affine_register(fixed_img, moving_img_int16, moving_lbl):
     moving_img = sitk.Cast(moving_img_int16, sitk.sitkFloat32)
 
-     # Start by matching the center of the patient's body (air = 0) instead of the image center
+    # Initialize by matching the center of mass of the patient's body (air = 0),
+    # instead of the center of the image box (more robust to different fields of view)
     body = lambda im: sitk.Clamp(sitk.Cast(im, sitk.sitkFloat32), sitk.sitkFloat32, -1000.0, 400.0) + 1000.0
     initial_transform = sitk.CenteredTransformInitializer(
         body(fixed_img),
@@ -166,11 +170,11 @@ def process_single_worker(img_path, ref_out_img_path=None):
 
     mov_img = load_nifti_smart(img_path, is_label=False)
     mov_img_res = resample_and_pad(mov_img, is_label=False)
-    del mov_img  
+    del mov_img
 
     mov_lbl = load_nifti_smart(lbl_path, is_label=True)
     mov_lbl_res = resample_and_pad(mov_lbl, is_label=True)
-    del mov_lbl 
+    del mov_lbl
 
     if ref_out_img_path is None:
         norm_img = normalize_hu(mov_img_res)
@@ -219,7 +223,7 @@ def main():
             [sys.executable, __file__, "--worker", img_path, ref_out_img]
         )
         if res.returncode != 0:
-            print(f"\n[WARNING] {patient_id} still exceeds available RAM (exit code {res.returncode}), skipping...")
+            print(f"\n[WARNING] {patient_id} failed (exit code {res.returncode}), skipping...")
 
 
 if __name__ == "__main__":

@@ -30,9 +30,8 @@ def compute_dice(y_true_np, y_pred_np):
 
 
 def jacobian_folding_pct(flow_np):
-    """% of voxels where the deformation folds (determinant of the Jacobian <= 0).
-    Uses the full 3x3 Jacobian matrix (the previous version only multiplied the diagonal terms)."""
-    grads = [np.gradient(flow_np[i]) for i in range(3)] 
+    """Percentage of voxels where the deformation folds (determinant of the full 3x3 Jacobian <= 0)."""
+    grads = [np.gradient(flow_np[i]) for i in range(3)]
     J = np.empty(flow_np.shape[1:] + (3, 3), dtype=np.float32)
     for i in range(3):
         for j in range(3):
@@ -92,13 +91,14 @@ def plot_deformation_grid(flow_full_np, slice_idx=64, save_path="deformation_gri
 
     H, W = dz.shape
     grid_y, grid_x = np.meshgrid(np.arange(H), np.arange(W), indexing="ij")
-    warped_y = grid_y + dz
+    # The slice is flipped vertically for display (head at the top), so the vertical
+    # displacement changes sign in image row coordinates
+    warped_y = grid_y - dz
     warped_x = grid_x + dx
 
     fig, axes = plt.subplots(1, 2, figsize=(11, 5))
 
-    # 1. Warped gridsource .venv/bin/activate
-
+    # 1. Warped grid
     step = 4
     for i in range(0, H, step):
         axes[0].plot(warped_x[i, :], warped_y[i, :], color="#1f77b4", linewidth=0.8)
@@ -136,7 +136,7 @@ def main():
     transformer_full = SpatialTransformer3D(FULL_SHAPE)
 
     all_imgs = sorted(glob.glob(os.path.join(IMG_DIR, "*.nii.gz")))
-    val_imgs = all_imgs[-5:]  # Validation patients (ATM_046 to ATM_050)
+    val_imgs = all_imgs[-5:]  # Validation patients: the last 5 preprocessed scans
     pairs = [(val_imgs[i], val_imgs[(i + 1) % len(val_imgs)]) for i in range(len(val_imgs))]
 
     dice_before_list, dice_after_list = [], []

@@ -1,128 +1,103 @@
-# Airway Tree Modeling Registration
+# ATM Registration — Group 1
 
-This is a 3D medical image registration pipeline in PyTorch designed to morph a moving patient's thoracic CT scan and bronchial airway segmentation (Patient $A$) into the anatomical space of a fixed target patient (Patient $B$). The dataset used comes from the **Airway Tree Modeling (ATM'22)** challenge (`TrainBatch1`).
+**Inter-patient registration of thoracic CT scans (ATM'22) with VoxelMorph**
 
-Because inter-subject pulmonary registration involves large global differences (ribcage size, inspiration depth) alongside fine tubular branching structures, the pipeline combines **classical affine pre-alignment** with a **diffeomorphic 3D U-Net (VoxelMorph)** trained under semi-supervised guidance (intensity similarity + deformation smoothness + airway Dice overlap).
+Lucila Borinsky, Sahara Mariel Monroy Romero, Diego Bonelli · INSA Lyon
+
+This project registers the chest CT scan and the airway tree of one patient (moving image, patient A) onto another patient (fixed image, patient B). The data comes from the **Airway Tree Modeling (ATM'22)** challenge (`TrainBatch1`).
+
+The pipeline has two stages:
+1. **Classical affine pre-alignment** (SimpleITK, Mattes mutual information) to remove global differences in position, size and orientation.
+2. **Diffeomorphic VoxelMorph** (3D U-Net + scaling and squaring, implemented in PyTorch) to learn the local deformations. It is trained with a semi-supervised loss: intensity similarity (MSE) + smoothness of the deformation + airway Dice overlap.
 
 ---
 
-## 1. Project Structure
+## 1. Project structure
 
 ```text
 ATM-Image_Processing/
-├── TrainBatch1/                     # Raw dataset (nnU-Net format, ignored in Git)
-│   ├── imagesTr/                    # Raw thoracic CT scans (ATM_XXX_0000.nii.gz)
-│   └── labelsTr/                    # Raw binary airway masks (ATM_XXX_0000.nii.gz)
+├── TrainBatch1/                 # Raw dataset (not in Git)
+│   ├── imagesTr/                # CT scans  (ATM_XXX_0000.nii.gz)
+│   └── labelsTr/                # Airway masks (ATM_XXX_0000.nii.gz)
 └── proyecto_atm/
-    ├── data_processed/              # Generated during Step 1 (ignored in Git)
-    │   ├── images/                  # Resampled, affine-aligned, normalized CTs (128x128x128)
-    │   └── labels/                  # Resampled, affine-aligned binary masks (128x128x128)
+    ├── data_processed/          # Created by step 1 (not in Git)
+    │   ├── images/              # Reoriented, resampled, affine-aligned, normalized CTs (128^3)
+    │   └── labels/              # Same transformations for the airway masks
     ├── models/
-    │   └── vxm_airways_best.pth     # Best model checkpoint based on validation Dice
-    ├── results/
-    │   ├── ATM_046_to_ATM_047_ct.nii.gz
-    │   ├── ATM_046_to_ATM_047_mask.nii.gz
-    │   ├── comparacion_ct.png
-    │   └── comparacion_airways.png
+    │   └── vxm_airways_best.pth # Trained model (best validation Dice)
+    ├── results/                 # Figures and training history
     └── src/
-        ├── 01_preprocess.py         # Smart NIfTI loader, resampling, affine registration, HU norm
-        ├── 02_dataset.py            # PyTorch Dataset with on-the-fly downsampling (64x64x64)
-        ├── model_vxm.py             # Pure PyTorch 3D VoxelMorph + Scaling & Squaring + Losses
-        ├── 03_train.py              # Semi-supervised training loop (MSE + Grad L2 + Dice)
-        ├── 04_inference.py          # Multi-resolution inference, Jacobian check & NIfTI export
-        └── 05_visualize.py          # Generates coronal CT and MIP airway comparison figures
+        ├── 01_preprocess.py     # NIfTI repair, LPS reorientation, resampling, HU normalization, affine registration
+        ├── 02_dataset.py        # PyTorch Dataset (cached in RAM, downsampled to 64^3)
+        ├── model_vxm.py         # VoxelMorph (U-Net, scaling and squaring, spatial transformer) and losses
+        ├── 03_train.py          # Training (MSE + smoothness + Dice), CPU or GPU
+        ├── 04_inference.py      # Registers one pair at 128^3 and prints Dice, MSE, NCC and folding
+        ├── 05_visualize.py      # Coronal CT comparison and airway MIP overlay for that pair
+        └── 06_metrics_plots.py  # Evaluation of all validation pairs + training curves, boxplots, deformation grid
 ```
 
 ---
 
-## 2. Setup & Installation
+## 2. Setup
 
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install --upgrade pip
+pip install torch numpy SimpleITK matplotlib tqdm
+```
 
-### 1. Clone the Repository & Create a Virtual Environment
-1. Clone this repository and navigate to the project root directory:
-
-2. Create and activate an isolated Python virtual environment:
-   ```bash
-   python3 -m venv venv
-   source venv/bin/activate
-   ```
-
-3. Upgrade `pip` and install the required Python dependencies:
-   ```bash
-   pip install --upgrade pip
-   pip install torch numpy SimpleITK matplotlib tqdm
-   ```
-   *(Optional: If running on a CPU-only Linux machine and you want a faster, lightweight PyTorch installation without CUDA binaries, run:)*
-   ```bash
-   pip install torch --index-url [https://download.pytorch.org/whl/cpu](https://download.pytorch.org/whl/cpu)
-   pip install numpy SimpleITK matplotlib tqdm
-   ```
-
-### 2. Download & Extract the Dataset
-Because raw medical CT volumes are excluded from Git via `.gitignore`, download them separately:
-
-1. Download **`TrainBatch1.rar`** from the official **Airway Tree Modeling (ATM'22)** challenge repository (Grand Challenge / Zenodo).
-2. Place `TrainBatch1.rar` inside the root directory of this project (at the exact same level as `proyecto_atm/`).
-3. Install `unrar` (if not already installed on Linux) and extract the archive:
-   ```bash
-   sudo apt update && sudo apt install -y unrar
-   unrar x TrainBatch1.rar
-   ```
-4. Verify that the extracted folders are named `imagesTr` and `labelsTr` inside `TrainBatch1/`.
+### Dataset
+1. Download `TrainBatch1.rar` (ATM'22 training data) from Zenodo.
+2. Extract it in the project root, so that `TrainBatch1/imagesTr` and `TrainBatch1/labelsTr` exist.
+   - Linux: `sudo apt install unrar && unrar x TrainBatch1.rar`
+   - macOS: `brew install unar && unar TrainBatch1.rar`
 
 ---
 
-## 3. Step-by-Step Execution Guide
+## 3. How to run
 
-Run all commands from the **project root directory**:
+Run all commands from the project root, with the virtual environment activated.
 
-### Step 1: Preprocessing & Affine Pre-Alignment
-Resamples the first 50 patients to `2.0 x 2.0 x 2.0 mm` isotropic spacing, crops/pads them to `128 x 128 x 128`, repairs corrupted NIfTI label padding headers, normalizes Hounsfield Units (`[-1000, 400]` $\rightarrow$ `[0, 1]`), and performs 3D affine registration against reference patient `ATM_001`:
+**Step 1 — Preprocessing (≈ 4 min for 100 patients)**
 ```bash
 python3 proyecto_atm/src/01_preprocess.py
 ```
-* **Expected output:** Creates `proyecto_atm/data_processed/images/` and `labels/` containing 50 `.nii.gz` files each (~3–4 minutes). Each patient runs in an isolated subprocess (`subprocess.run`) to prevent RAM spikes.
+Takes the first 100 scans (sorted by name), reorients them to LPS, resamples them to 2 × 2 × 2 mm, crops/pads them to 128 × 128 × 128, clips intensities to [-1000, 400] HU and scales them to [0, 1]. Every patient is then aligned to the reference patient `ATM_001` with an affine registration initialized at the center of mass of the body. Each patient runs in a separate process to limit RAM usage.
 
-### Step 2: Train the 3D VoxelMorph Model
-Trains the diffeomorphic 3D U-Net on 45 patients (downsampled on the fly to `64 x 64 x 64` for CPU/RAM efficiency) while validating on 5 held-out patients (`ATM_046`–`ATM_050`):
+**Step 2 — Training**
 ```bash
-python3 proyecto_atm/src/03_train.py
+python3 proyecto_atm/src/03_train.py        # CPU
+python3 proyecto_atm/src/03_train.py gpu    # Apple GPU (MPS) or NVIDIA GPU (CUDA), if available
 ```
-* **Expected output:** Logs training loss and validation airway Dice score across 30 epochs (~5 minutes on a standard laptop CPU) and saves the best model checkpoint to `proyecto_atm/models/vxm_airways_best.pth`.
+The last 5 preprocessed patients are kept for validation; the other 95 are used for training, with a new random (moving, fixed) pair at every step. Volumes are downsampled to 64³. Training runs for 200 epochs and saves the model with the best validation Dice to `proyecto_atm/models/vxm_airways_best.pth` and the curves to `proyecto_atm/results/training_history.json`.
 
-### Step 3: Run Inference (Transform Patient A into Patient B)
-Loads the trained checkpoint, predicts the dense displacement field $\phi$ for unseen validation pair `ATM_046` $\rightarrow$ `ATM_047`, upsamples $\phi$ back to `128 x 128 x 128`, and warps the full-resolution CT and airway mask:
+**Step 3 — Evaluation and figures**
 ```bash
-python3 proyecto_atm/src/04_inference.py
+python3 proyecto_atm/src/06_metrics_plots.py   # all validation pairs + training curves, boxplots, deformation grid
+python3 proyecto_atm/src/04_inference.py       # example pair ATM_097 -> ATM_098 (saves the warped CT and mask)
+python3 proyecto_atm/src/05_visualize.py       # CT and airway figures for that pair
 ```
-* **Expected output:** Prints the before/after Dice score and Jacobian determinant folding percentage (`<= 0`), and saves:
-  * `proyecto_atm/results/ATM_046_to_ATM_047_ct.nii.gz`
-  * `proyecto_atm/results/ATM_046_to_ATM_047_mask.nii.gz`
-
-*(To register any other pair of patients, open `proyecto_atm/src/04_inference.py` and edit the patient IDs in the last line: `register_patient_a_to_b("ATM_048", "ATM_049")`.)*
-
-### Step 4: Generate Visual Comparison Figures
-Generates the coronal CT slice comparison (`comparacion_ct.png`) and the 2D Maximum Intensity Projection (MIP) airway overlay (`comparacion_airways.png`) inside `proyecto_atm/results/`:
-```bash
-python3 proyecto_atm/src/05_visualize.py
-```
----
-
-## 4. Results & Interpretation
-
-### Quantitative Progression
-* **Validation Airway Dice Score:** Improved from **`0.1168`** (after affine registration alone) to **`0.2389`** (after VoxelMorph deformable registration) across unseen validation pairs—more than **doubling** anatomical overlap.
-
-### Visual Interpretation
-1. **Bronchial Tree Alignment (`comparacion_airways.png`):**
-   * In the Maximum Intensity Projection (MIP) overlay (**Red** = Fixed Patient $B$, **Green** = Moving Patient $A$, **Yellow** = Exact Overlap), the initial affine alignment shows a clear horizontal shift in the trachea and main carina.
-   * After VoxelMorph warping, the **trachea turns almost entirely yellow** and the primary bronchial bifurcation shifts upward to match Patient $B$'s geometry, confirming successful macro-anatomical registration.
-2. **Thoracic CT Deformation (`comparacion_ct.png`):**
-   * Comparing *Moving Patient A* against *Warped A $\rightarrow$ B* demonstrates that the network vertically elongates the ribcage and curves the apical lung boundaries to match the narrower, taller thoracic cavity of Patient $B$.
+To register another pair, change the patient IDs in the last line of `04_inference.py` and `05_visualize.py`.
 
 ---
 
-## 6. Limitations & Known Failure Modes
+## 4. Results
 
-* **Inter-Subject Topological Differences (Distal Branches):** Subsegmental and terminal bronchioles vary naturally in branching topology across individuals (e.g., bifurcations vs. trifurcations). Peripheral branches remain partially unmatched because no smooth one-to-one diffeomorphism can map non-existent branches without tearing tissue.
-* **Resolution Bottleneck (`64³` Training Grid):** Downsampling to `64 x 64 x 64` to fit CPU/RAM constraints smooths out fine 1–2 voxel distal airways, restricting the displacement field to coarse regional deformations.
+Evaluation at full resolution (128³) on the 5 validation pairs (ATM_097 → ATM_098, ATM_098 → ATM_099, ATM_099 → ATM_100, ATM_100 → ATM_108, ATM_108 → ATM_097), model trained on 95 patients for 200 epochs:
+
+| Metric (mean over 5 pairs) | Affine only | Affine + VoxelMorph |
+|---|---|---|
+| Airway Dice (higher is better) | 0.027 | **0.357** |
+| CT intensity MSE (lower is better) | 0.109 | **0.037** |
+| CT intensity NCC (higher is better) | 0.538 | **0.836** |
+| Voxels with folding (Jacobian ≤ 0) | – | 0.33 % |
+
+- The trachea and the main bronchi are well aligned after VoxelMorph (`results/comparacion_airways.png`).
+- Small distal branches stay partly unmatched, because the airway branching is different in every person.
+- The pair ATM_099 → ATM_100 is a failure case (Dice 0.04 after registration).
+
+## 5. Limitations
+- Training at 64³ (≈ 4 mm voxels) loses the thinnest bronchi.
+- Only 5 validation pairs, also used to select the best epoch, so the numbers are an estimate.
+- The MSE loss is sensitive to contrast differences between scans (e.g. intravenous contrast in only one patient).

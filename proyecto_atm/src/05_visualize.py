@@ -9,7 +9,7 @@ LBL_DIR = os.path.join(BASE_DIR, "proyecto_atm/data_processed/labels")
 RESULTS_DIR = os.path.join(BASE_DIR, "proyecto_atm/results")
 
 
-def generate_visual_comparisons(patient_a="ATM_046", patient_b="ATM_047", slice_idx=64):
+def generate_visual_comparisons(patient_a="ATM_097", patient_b="ATM_098", slice_idx=64):
     os.makedirs(RESULTS_DIR, exist_ok=True)
 
     # 1. Load CT volumes (Moving A, Fixed B, Warped A->B)

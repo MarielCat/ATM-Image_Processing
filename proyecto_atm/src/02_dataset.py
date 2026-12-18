@@ -32,8 +32,7 @@ class AirwayRegistrationDataset(Dataset):
                 j = rng.choice([k for k in range(len(self.img_paths)) if k != i])
                 self.val_pairs.append((i, j))
 
-        # Load every patient only ONCE and keep it in RAM
-        # Before, every training step re-read and re-resized two NIfTI files from disk
+        # Load every patient once and keep it in RAM (about 1 MB per volume at 64^3)
         self.cache = [self._load_volume(p) for p in self.img_paths]
 
     def __len__(self):

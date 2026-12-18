@@ -1,34 +1,30 @@
-# Datasets crudos y procesados (pesados)
+# Raw and preprocessed datasets (large, downloaded separately)
 TrainBatch1/
-TrainBatch1.rar
 *.rar
 *.zip
 *.tar.gz
-proyecto_atm/data_processed/
-**/data_processed/
+proyecto_atm/data_processed*/
 
-# Archivos médicos NIfTI sueltos (manteniendo solo código, modelos y figuras PNG)
+# NIfTI volumes (only code, the trained model and PNG figures are versioned)
 *.nii
 *.nii.gz
 
-# Entornos virtuales y caché de Python
-__pycache__/
-*.py[cod]
-*$py.class
-*.so
-.Python
+# Local backups of models and results from experiments
+proyecto_atm/models/vxm_airways_*ep*.pth
+proyecto_atm/results_*/
+check_*.png
+
+# Python environments and cache
+.venv/
 venv/
 env/
-.venv/
+__pycache__/
+*.py[cod]
 
-# Archivos temporales de sistema / IDE
+# Logs, system and IDE files
+*.log
 .DS_Store
 .vscode/
 .idea/
 *.swp
-*.swo.venv/
-check_*.png
-proyecto_atm/results_*/
-proyecto_atm/models/vxm_airways_*ep*.pth
-proyecto_atm/data_processed*/
-*.log
+*.swo

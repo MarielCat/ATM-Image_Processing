@@ -19,7 +19,8 @@ FULL_SHAPE = (128, 128, 128)
 
 
 def jacobian_determinant(flow_np):
-    grads = [np.gradient(flow_np[i]) for i in range(3)]  
+    """Percentage of voxels where the deformation folds (determinant of the Jacobian <= 0)."""
+    grads = [np.gradient(flow_np[i]) for i in range(3)]
     J = np.empty(flow_np.shape[1:] + (3, 3), dtype=np.float32)
     for i in range(3):
         for j in range(3):
@@ -28,12 +29,13 @@ def jacobian_determinant(flow_np):
 
 
 def global_ncc(a, b):
+    """Normalized cross-correlation between two volumes (1 = same intensity pattern)."""
     a = a - a.mean()
     b = b - b.mean()
     return float((a * b).sum() / (np.sqrt((a * a).sum() * (b * b).sum()) + 1e-8))
 
 
-def register_patient_a_to_b(patient_a="ATM_046", patient_b="ATM_047"):
+def register_patient_a_to_b(patient_a="ATM_097", patient_b="ATM_098"):
     os.makedirs(RESULTS_DIR, exist_ok=True)
     device = torch.device("cpu")
 
